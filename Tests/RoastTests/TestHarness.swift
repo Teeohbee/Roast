@@ -21,6 +21,19 @@ private func removeTestDefaults() {
     testDefaultsSuites.removeAll()
 }
 
+/// Runs async work to completion from the synchronous test harness.
+func blockingAwait<T: Sendable>(_ body: @Sendable @escaping () async throws -> T) throws -> T {
+    nonisolated(unsafe) var result: Result<T, Error>!
+    let done = DispatchSemaphore(value: 0)
+    Task.detached {
+        do { result = .success(try await body()) }
+        catch { result = .failure(error) }
+        done.signal()
+    }
+    done.wait()
+    return try result.get()
+}
+
 func suite(_ name: String, _ body: () -> Void) {
     print("\n\(name)")
     body()

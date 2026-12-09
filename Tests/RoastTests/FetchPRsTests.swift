@@ -58,28 +58,12 @@ final class StubGraphQL: URLProtocol, @unchecked Sendable {
 enum FetchPRsTests {
     static func fetchPRs(teammates: [String]) throws -> [PullRequest] {
         let client = GitHubClient(token: "unused", session: StubGraphQL.session())
-        nonisolated(unsafe) var result: Result<[PullRequest], Error>!
-        let done = DispatchSemaphore(value: 0)
-        Task.detached {
-            do { result = .success(try await client.fetchPRs(org: "myorg", team: "myteam", teammates: teammates)) }
-            catch { result = .failure(error) }
-            done.signal()
-        }
-        done.wait()
-        return try result.get()
+        return try blockingAwait { try await client.fetchPRs(org: "myorg", team: "myteam", teammates: teammates) }
     }
 
     static func fetchPersonalPRs() throws -> [PullRequest] {
         let client = GitHubClient(token: "unused", session: StubGraphQL.session())
-        nonisolated(unsafe) var result: Result<[PullRequest], Error>!
-        let done = DispatchSemaphore(value: 0)
-        Task.detached {
-            do { result = .success(try await client.fetchPersonalPRs()) }
-            catch { result = .failure(error) }
-            done.signal()
-        }
-        done.wait()
-        return try result.get()
+        return try blockingAwait { try await client.fetchPersonalPRs() }
     }
 
     static func prNode(id: String, author: String) -> [String: Any] {

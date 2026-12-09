@@ -8,6 +8,13 @@ public enum GitHubError: Error {
     case graphQLErrors([String])
 }
 
+/// One GitHub search, sent as its own request under a GraphQL alias.
+struct SearchAlias {
+    let name: String
+    let searchQuery: String
+    var isBodyMention = false
+}
+
 public final class GitHubClient: @unchecked Sendable {
     private let token: String
     private let session: URLSession
@@ -54,23 +61,15 @@ public final class GitHubClient: @unchecked Sendable {
     // MARK: - PR Search
 
     public func fetchPRs(org: String, team: String, teammates: [String]) async throws -> [PullRequest] {
-        var aliases: [(name: String, searchQuery: String, isBodyMention: Bool)] = []
+        var aliases: [SearchAlias] = []
 
         for (i, teammate) in teammates.enumerated() {
-            aliases.append((
-                name: "author\(i)",
-                searchQuery: "type:pr state:open author:\(teammate) org:\(org)",
-                isBodyMention: false
-            ))
+            aliases.append(SearchAlias(name: "author\(i)", searchQuery: "type:pr state:open author:\(teammate) org:\(org)"))
         }
 
-        aliases.append((
-            name: "teamReview",
-            searchQuery: "type:pr state:open review-requested:\(org)/\(team)",
-            isBodyMention: false
-        ))
+        aliases.append(SearchAlias(name: "teamReview", searchQuery: "type:pr state:open review-requested:\(org)/\(team)"))
 
-        aliases.append((
+        aliases.append(SearchAlias(
             name: "bodyMention",
             searchQuery: "type:pr state:open \\\"@\(org)/\(team)\\\" in:body org:\(org)",
             isBodyMention: true
@@ -83,13 +82,13 @@ public final class GitHubClient: @unchecked Sendable {
     /// Leaves out team reviewers, so a token without the read:org scope works.
     public func fetchPersonalPRs() async throws -> [PullRequest] {
         try await fetchPRs(aliases: [
-            (name: "mine", searchQuery: "type:pr state:open author:@me", isBodyMention: false),
-            (name: "reviewRequested", searchQuery: "type:pr state:open review-requested:@me", isBodyMention: false),
+            SearchAlias(name: "mine", searchQuery: "type:pr state:open author:@me"),
+            SearchAlias(name: "reviewRequested", searchQuery: "type:pr state:open review-requested:@me"),
         ], includeTeamReviewers: false)
     }
 
     private func fetchPRs(
-        aliases: [(name: String, searchQuery: String, isBodyMention: Bool)],
+        aliases: [SearchAlias],
         includeTeamReviewers: Bool
     ) async throws -> [PullRequest] {
         // A team's slug needs the read:org scope
@@ -210,7 +209,7 @@ public final class GitHubClient: @unchecked Sendable {
         return dataDict
     }
 
-    private func parsePRs(searchResults dataDict: [String: Any], aliases: [(name: String, searchQuery: String, isBodyMention: Bool)]) -> [PullRequest] {
+    private func parsePRs(searchResults dataDict: [String: Any], aliases: [SearchAlias]) -> [PullRequest] {
         let bodyMentionAliases = Set(aliases.filter(\.isBodyMention).map(\.name))
         var prsById: [String: PullRequest] = [:]
 

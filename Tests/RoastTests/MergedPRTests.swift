@@ -17,6 +17,18 @@ enum MergedPRTests {
     }
 
     static func run() {
+        suite("GitHubClient mergedPRsQuery") {
+            test("limits to the Team's org when there is one") {
+                try expect(GitHubClient.mergedPRsQuery(org: "acme").contains("org:acme"), true)
+            }
+
+            test("searches everywhere when there is no Team") {
+                let query = GitHubClient.mergedPRsQuery(org: "")
+                try expect(query.contains("org:"), false)
+                try expect(query.contains("author:@me"), true)
+            }
+        }
+
         suite("GitHubClient parseMergedPRs") {
             test("orders by merge time, newest first") {
                 let client = GitHubClient(token: "unused")

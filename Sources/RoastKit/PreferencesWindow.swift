@@ -56,7 +56,7 @@ public final class PreferencesWindow: NSObject {
 
         // Team
         teamField = NSTextField()
-        teamField.placeholderString = "org/team-name"
+        teamField.placeholderString = "org/team-name, or blank for just your PRs"
         teamField.stringValue = preferences.teamSlug
         stack.addArrangedSubview(labeledRow("Team", teamField))
 

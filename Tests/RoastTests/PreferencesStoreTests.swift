@@ -55,6 +55,20 @@ enum PreferencesStoreTests {
             }
         }
 
+        suite("PreferencesStore hasTeam") {
+            test("no Team when the slug is blank") {
+                let store = PreferencesStore(defaults: makeTestDefaults())
+                store.teamSlug = "  "
+                try expect(store.hasTeam, false)
+            }
+
+            test("has a Team when the slug is set") {
+                let store = PreferencesStore(defaults: makeTestDefaults())
+                store.teamSlug = "acme/engineers"
+                try expect(store.hasTeam, true)
+            }
+        }
+
         suite("PreferencesStore teamSlug splitting") {
             test("teamSlug splits into org and team") {
                 let store = PreferencesStore(defaults: freshDefaults())

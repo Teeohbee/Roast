@@ -7,7 +7,7 @@ Which GitHub PRs need your attention, scoped to the team you review for.
 ### Reviewing
 
 **Team**:
-The GitHub team you review for, set in Settings.
+The GitHub team you review for, set in Settings. Optional: without one, Roast shows only My PRs and Review Requests made to you, from any org or personal repo.
 _Avoid_: Org, group
 
 **Teammate**:
@@ -57,7 +57,7 @@ Conversation and inline review comments from people other than you, not bots, ad
 _Avoid_: Unread comments, activity
 
 **Recently Merged**:
-Your 10 most recently merged PRs in the Team's organisation, ordered by merge time.
+Your 10 most recently merged PRs in the Team's organisation, or anywhere when there is no Team, ordered by merge time.
 _Avoid_: Closed PRs, history
 
 ### Menu bar

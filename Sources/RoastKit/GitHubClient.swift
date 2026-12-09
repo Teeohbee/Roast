@@ -8,6 +8,13 @@ public enum GitHubError: Error {
     case graphQLErrors([String])
 }
 
+/// One GitHub search, sent as its own request under a GraphQL alias.
+struct SearchAlias {
+    let name: String
+    let searchQuery: String
+    var isBodyMention = false
+}
+
 public final class GitHubClient: @unchecked Sendable {
     private let token: String
     private let session: URLSession
@@ -54,6 +61,38 @@ public final class GitHubClient: @unchecked Sendable {
     // MARK: - PR Search
 
     public func fetchPRs(org: String, team: String, teammates: [String]) async throws -> [PullRequest] {
+        var aliases: [SearchAlias] = []
+
+        for (i, teammate) in teammates.enumerated() {
+            aliases.append(SearchAlias(name: "author\(i)", searchQuery: "type:pr state:open author:\(teammate) org:\(org)"))
+        }
+
+        aliases.append(SearchAlias(name: "teamReview", searchQuery: "type:pr state:open review-requested:\(org)/\(team)"))
+
+        aliases.append(SearchAlias(
+            name: "bodyMention",
+            searchQuery: "type:pr state:open \\\"@\(org)/\(team)\\\" in:body org:\(org)",
+            isBodyMention: true
+        ))
+
+        return try await fetchPRs(aliases: aliases, includeTeamReviewers: true)
+    }
+
+    /// Your own open PRs and Review Requests made to you, in any org or personal repo.
+    /// Leaves out team reviewers, so a token without the read:org scope works.
+    public func fetchPersonalPRs() async throws -> [PullRequest] {
+        try await fetchPRs(aliases: [
+            SearchAlias(name: "mine", searchQuery: "type:pr state:open author:@me"),
+            SearchAlias(name: "reviewRequested", searchQuery: "type:pr state:open review-requested:@me"),
+        ], includeTeamReviewers: false)
+    }
+
+    private func fetchPRs(
+        aliases: [SearchAlias],
+        includeTeamReviewers: Bool
+    ) async throws -> [PullRequest] {
+        // A team's slug needs the read:org scope
+        let teamReviewer = includeTeamReviewers ? "... on Team { slug }" : ""
         let fragment = """
         ... on PullRequest {
           id
@@ -70,7 +109,7 @@ public final class GitHubClient: @unchecked Sendable {
             nodes {
               requestedReviewer {
                 ... on User { login }
-                ... on Team { slug }
+                \(teamReviewer)
               }
             }
           }
@@ -96,28 +135,6 @@ public final class GitHubClient: @unchecked Sendable {
         }
         """
 
-        var aliases: [(name: String, searchQuery: String, isBodyMention: Bool)] = []
-
-        for (i, teammate) in teammates.enumerated() {
-            aliases.append((
-                name: "author\(i)",
-                searchQuery: "type:pr state:open author:\(teammate) org:\(org)",
-                isBodyMention: false
-            ))
-        }
-
-        aliases.append((
-            name: "teamReview",
-            searchQuery: "type:pr state:open review-requested:\(org)/\(team)",
-            isBodyMention: false
-        ))
-
-        aliases.append((
-            name: "bodyMention",
-            searchQuery: "type:pr state:open \\\"@\(org)/\(team)\\\" in:body org:\(org)",
-            isBodyMention: true
-        ))
-
         let responses = try await withThrowingTaskGroup(of: Data.self) { group in
             for alias in aliases {
                 let query = "{ \(alias.name): search(query: \"\(alias.searchQuery)\", type: ISSUE, first: 50) { nodes { \(fragment) } } }"
@@ -137,13 +154,18 @@ public final class GitHubClient: @unchecked Sendable {
     // MARK: - Recently Merged
 
     public func fetchMergedPRs(org: String, limit: Int = 10) async throws -> [MergedPullRequest] {
+        let body = try JSONSerialization.data(withJSONObject: ["query": Self.mergedPRsQuery(org: org)])
+        return try parseMergedPRs(data: try await graphQL(bodyData: body), limit: limit)
+    }
+
+    /// An empty org searches all of your merged PRs, for when there is no Team.
+    static func mergedPRsQuery(org: String) -> String {
+        let orgFilter = org.isEmpty ? "" : " org:\(org)"
         // Search can't sort by merge time, so over-fetch by update time and sort locally
-        let query = """
-        { merged: search(query: "type:pr is:merged author:@me org:\(org) sort:updated-desc", type: ISSUE, first: 30) {
+        return """
+        { merged: search(query: "type:pr is:merged author:@me\(orgFilter) sort:updated-desc", type: ISSUE, first: 30) {
             nodes { ... on PullRequest { number title url mergedAt repository { name } } } } }
         """
-        let body = try JSONSerialization.data(withJSONObject: ["query": query])
-        return try parseMergedPRs(data: try await graphQL(bodyData: body), limit: limit)
     }
 
     func parseMergedPRs(data: Data, limit: Int) throws -> [MergedPullRequest] {
@@ -187,7 +209,7 @@ public final class GitHubClient: @unchecked Sendable {
         return dataDict
     }
 
-    private func parsePRs(searchResults dataDict: [String: Any], aliases: [(name: String, searchQuery: String, isBodyMention: Bool)]) -> [PullRequest] {
+    private func parsePRs(searchResults dataDict: [String: Any], aliases: [SearchAlias]) -> [PullRequest] {
         let bodyMentionAliases = Set(aliases.filter(\.isBodyMention).map(\.name))
         var prsById: [String: PullRequest] = [:]
 

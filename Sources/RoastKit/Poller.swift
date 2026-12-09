@@ -43,10 +43,11 @@ public final class Poller {
             return
         }
 
+        let hasTeam = preferences.hasTeam
         let org = preferences.org
         let teamName = preferences.teamName
-        guard !org.isEmpty, !teamName.isEmpty else {
-            statusBar.showError("No team configured - open Settings")
+        guard !hasTeam || (!org.isEmpty && !teamName.isEmpty) else {
+            statusBar.showError("Team should be org/team-name - open Settings")
             return
         }
 
@@ -63,13 +64,15 @@ public final class Poller {
                     prStore = PRStore(preferences: preferences, currentUser: viewer)
                 }
 
-                if Date().timeIntervalSince(lastMemberFetch) > 3600 {
+                if hasTeam && Date().timeIntervalSince(lastMemberFetch) > 3600 {
                     cachedTeammates = try await client.fetchTeamMembers(org: org, team: teamName)
                     lastMemberFetch = Date()
                 }
 
                 async let merged = client.fetchMergedPRs(org: org)
-                let prs = try await client.fetchPRs(org: org, team: teamName, teammates: cachedTeammates)
+                let prs = hasTeam
+                    ? try await client.fetchPRs(org: org, team: teamName, teammates: cachedTeammates)
+                    : try await client.fetchPersonalPRs()
                 let store = prStore!
                 let categorised = store.categorise(prs, teammates: cachedTeammates)
                 let events = store.detectChanges()

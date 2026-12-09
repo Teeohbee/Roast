@@ -17,9 +17,10 @@ rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
 
-EXECUTABLE=$(find .build -path "*/release/Roast" -type f ! -path "*.dSYM*" | head -1)
+# Swift 6.4+ builds into .build/out/Products/Release, older versions into .build/<triple>/release
+EXECUTABLE=$(find .build -ipath "*/release/Roast" -type f ! -path "*.dSYM*" | head -1)
 if [ -z "$EXECUTABLE" ]; then
-    echo "Error: Roast executable not found in .build/release/" >&2
+    echo "Error: Roast executable not found under .build/" >&2
     exit 1
 fi
 

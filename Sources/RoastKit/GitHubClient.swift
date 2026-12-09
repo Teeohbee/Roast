@@ -76,18 +76,24 @@ public final class GitHubClient: @unchecked Sendable {
             isBodyMention: true
         ))
 
-        return try await fetchPRs(aliases: aliases)
+        return try await fetchPRs(aliases: aliases, includeTeamReviewers: true)
     }
 
     /// Your own open PRs and Review Requests made to you, in any org or personal repo.
+    /// Leaves out team reviewers, so a token without the read:org scope works.
     public func fetchPersonalPRs() async throws -> [PullRequest] {
         try await fetchPRs(aliases: [
             (name: "mine", searchQuery: "type:pr state:open author:@me", isBodyMention: false),
             (name: "reviewRequested", searchQuery: "type:pr state:open review-requested:@me", isBodyMention: false),
-        ])
+        ], includeTeamReviewers: false)
     }
 
-    private func fetchPRs(aliases: [(name: String, searchQuery: String, isBodyMention: Bool)]) async throws -> [PullRequest] {
+    private func fetchPRs(
+        aliases: [(name: String, searchQuery: String, isBodyMention: Bool)],
+        includeTeamReviewers: Bool
+    ) async throws -> [PullRequest] {
+        // A team's slug needs the read:org scope
+        let teamReviewer = includeTeamReviewers ? "... on Team { slug }" : ""
         let fragment = """
         ... on PullRequest {
           id
@@ -104,7 +110,7 @@ public final class GitHubClient: @unchecked Sendable {
             nodes {
               requestedReviewer {
                 ... on User { login }
-                ... on Team { slug }
+                \(teamReviewer)
               }
             }
           }

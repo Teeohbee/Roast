@@ -125,6 +125,13 @@ enum FetchPRsTests {
                 try expect(all.contains("org:"), false)
             }
 
+            test("doesn't ask for team names, which need the read:org scope") {
+                StubGraphQL.queries = []
+                StubGraphQL.nodesByAlias = [:]
+                _ = try fetchPersonalPRs()
+                try expect(StubGraphQL.queries.contains { $0.contains("on Team") }, false)
+            }
+
             test("merges a PR found by both searches") {
                 StubGraphQL.queries = []
                 StubGraphQL.nodesByAlias = [

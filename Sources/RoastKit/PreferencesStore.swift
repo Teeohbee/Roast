@@ -39,6 +39,11 @@ public final class PreferencesStore {
         set { defaults.set(newValue, forKey: Key.reviewCommand) }
     }
 
+    /// Without a Team, Roast shows only your own PRs and Review Requests made to you, from anywhere on GitHub.
+    public var hasTeam: Bool {
+        !teamSlug.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     public var org: String {
         let parts = teamSlug.split(separator: "/", maxSplits: 1)
         return parts.count >= 1 ? String(parts[0]) : ""

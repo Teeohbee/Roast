@@ -47,7 +47,7 @@ Always launch Roast from an Applications folder: macOS refuses notifications to 
 **2. First launch.**
 
 - Click **Allow** on the notification prompt
-- In Settings, enter a [classic token](https://github.com/settings/tokens/new) with `read:org` and `repo` scopes (stored in your keychain), and your team slug (e.g. `simplybusiness/high-rollers`)
+- In Settings, enter a [classic token](https://github.com/settings/tokens/new) with `read:org` and `repo` scopes (stored in your keychain), and your team slug (e.g. `simplybusiness/high-rollers`). Leave the team blank to see just your own PRs and review requests made to you, from any org or personal repo
 
 Click **Send Test** in Settings to check notifications. If no banner appears, turn them on in **System Settings → Notifications → Roast**. macOS sometimes records the first answer as off.
 

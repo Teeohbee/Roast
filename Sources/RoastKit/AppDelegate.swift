@@ -70,7 +70,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        if KeychainStore.loadToken() == nil || preferences.teamSlug.isEmpty {
+        if KeychainStore.loadToken() == nil {
             preferencesWindow.show()
         }
 

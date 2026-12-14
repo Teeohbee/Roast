@@ -59,7 +59,6 @@ public final class PRStore {
         let count = pr.commentCount(excluding: currentUser)
         preferences.setLastSeenCommentCount(count, forPR: pr.id)
         seenCommentCounts[pr.id] = count
-        preferences.setLastSeenVerdict(pr.overallVerdict, forPR: pr.id)
     }
 
     public var attentionCount: Int {

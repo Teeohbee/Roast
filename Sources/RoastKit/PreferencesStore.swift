@@ -8,7 +8,6 @@ public final class PreferencesStore {
         static let pollIntervalMinutes = "roast.pollIntervalMinutes"
         static let notificationsEnabled = "roast.notificationsEnabled"
         static let lastSeenCommentCounts = "roast.lastSeenOthersCommentCounts"
-        static let lastSeenVerdicts = "roast.lastSeenVerdicts"
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -57,17 +56,5 @@ public final class PreferencesStore {
         var dict = defaults.dictionary(forKey: Key.lastSeenCommentCounts) as? [String: Int] ?? [:]
         dict[prID] = count
         defaults.set(dict, forKey: Key.lastSeenCommentCounts)
-    }
-
-    public func lastSeenVerdict(forPR prID: String) -> ReviewVerdict? {
-        let dict = defaults.dictionary(forKey: Key.lastSeenVerdicts) as? [String: String] ?? [:]
-        guard let raw = dict[prID] else { return nil }
-        return ReviewVerdict(rawValue: raw)
-    }
-
-    public func setLastSeenVerdict(_ verdict: ReviewVerdict, forPR prID: String) {
-        var dict = defaults.dictionary(forKey: Key.lastSeenVerdicts) as? [String: String] ?? [:]
-        dict[prID] = verdict.rawValue
-        defaults.set(dict, forKey: Key.lastSeenVerdicts)
     }
 }

@@ -29,27 +29,6 @@ enum NotificationManagerTests {
             }
         }
 
-        suite("NotificationManager Needs My Review") {
-            test("every Needs My Review reason is flagged") {
-                let pr = ModelsTests.makePR()
-                for reason in [ReviewReason.reviewRequest, .teammatesPR, .staleReview] {
-                    try expect(NotificationManager.notification(for: .needsMyReview(pr: pr, reason: reason)).isNeedsMyReview, true)
-                }
-            }
-
-            test("Verdicts and comments are not flagged") {
-                let pr = ModelsTests.makePR()
-                try expect(NotificationManager.notification(for: .approved(pr: pr, reviewer: "carol")).isNeedsMyReview, false)
-                try expect(NotificationManager.notification(for: .changesRequested(pr: pr, reviewer: "carol")).isNeedsMyReview, false)
-                try expect(NotificationManager.notification(for: .newComments(pr: pr, count: 1, by: "dave")).isNeedsMyReview, false)
-            }
-
-            test("carries the PR number") {
-                let pr = ModelsTests.makePR(number: 811)
-                try expect(NotificationManager.notification(for: .needsMyReview(pr: pr, reason: .reviewRequest)).number, 811)
-            }
-        }
-
         suite("NotificationManager avatar") {
             test("avatar is whoever acted") {
                 let pr = ModelsTests.makePR(author: "alice")

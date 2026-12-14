@@ -11,7 +11,7 @@ struct LogFile {
 
     func append(_ message: String, at date: Date = Date()) {
         let fileManager = FileManager.default
-        let line = Data("\(ISO8601DateFormatter().string(from: date)) \(message)\n".utf8)
+        let line = Data("\(date.ISO8601Format()) \(message)\n".utf8)
 
         if let size = try? fileManager.attributesOfItem(atPath: url.path)[.size] as? Int, size >= maxBytes {
             let previous = url.appendingPathExtension("1")

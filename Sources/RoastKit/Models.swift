@@ -52,7 +52,7 @@ public struct PullRequest: Sendable {
     public let createdAt: Date
     public let reviewRequestedLogins: [String]
     public let reviewRequestedTeams: [String]
-    public let bodyMentionsTeam: Bool
+    public var bodyMentionsTeam: Bool
     public let latestReviews: [Review]
     public let commentCountsByAuthor: [String: Int]
     public let isDraft: Bool
@@ -187,6 +187,10 @@ func jiraTicket(in title: String) -> String? {
 func jiraURL(in title: String) -> URL? {
     guard let ticket = jiraTicket(in: title) else { return nil }
     return URL(string: "https://simplybusiness.atlassian.net/browse/\(ticket)")
+}
+
+func parseISO8601(_ string: String) -> Date? {
+    try? Date(string, strategy: .iso8601)
 }
 
 func relativeAge(since date: Date) -> String {

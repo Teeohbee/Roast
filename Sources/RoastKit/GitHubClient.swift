@@ -2,7 +2,6 @@
 import Foundation
 
 public enum GitHubError: Error {
-    case noToken
     case invalidResponse
     case httpError(Int, String)
     case graphQLErrors([String])
@@ -27,12 +26,8 @@ public final class GitHubClient: @unchecked Sendable {
     // MARK: - Viewer
 
     public func fetchViewer() async throws -> String {
-        let query = #"{ "query": "{ viewer { login } }" }"#
-        let data = try await graphQL(body: query)
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let dataDict = json["data"] as? [String: Any],
-              let viewer = dataDict["viewer"] as? [String: Any],
-              let login = viewer["login"] as? String else {
+        let data = try await graphQL(query: "{ viewer { login } }")
+        guard let login = (data["viewer"] as? [String: Any])?["login"] as? String else {
             throw GitHubError.invalidResponse
         }
         return login
@@ -41,15 +36,10 @@ public final class GitHubClient: @unchecked Sendable {
     // MARK: - Team Members
 
     public func fetchTeamMembers(org: String, team: String) async throws -> [String] {
-        let query = """
-        {
-          "query": "{ organization(login: \\"\(org)\\") { team(slug: \\"\(team)\\") { members(first: 100) { nodes { login } } } } }"
-        }
-        """
-        let data = try await graphQL(body: query)
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let dataDict = json["data"] as? [String: Any],
-              let orgDict = dataDict["organization"] as? [String: Any],
+        let data = try await graphQL(
+            query: #"{ organization(login: "\#(org)") { team(slug: "\#(team)") { members(first: 100) { nodes { login } } } } }"#
+        )
+        guard let orgDict = data["organization"] as? [String: Any],
               let teamDict = orgDict["team"] as? [String: Any],
               let members = teamDict["members"] as? [String: Any],
               let nodes = members["nodes"] as? [[String: Any]] else {
@@ -138,24 +128,18 @@ public final class GitHubClient: @unchecked Sendable {
         let responses = try await withThrowingTaskGroup(of: Data.self) { group in
             for alias in aliases {
                 let query = "{ \(alias.name): search(query: \"\(alias.searchQuery)\", type: ISSUE, first: 50) { nodes { \(fragment) } } }"
-                let body = try JSONSerialization.data(withJSONObject: ["query": query])
-                group.addTask { try await self.graphQL(bodyData: body) }
+                group.addTask { try await self.send(query: query) }
             }
             return try await group.reduce(into: [Data]()) { $0.append($1) }
         }
-
-        var searchResults: [String: Any] = [:]
-        for data in responses {
-            searchResults.merge(try parseSearchResults(data: data)) { $1 }
-        }
+        let searchResults = try responses.reduce(into: [String: Any]()) { $0.merge(try Self.parseResponse($1)) { $1 } }
         return parsePRs(searchResults: searchResults, aliases: aliases)
     }
 
     // MARK: - Recently Merged
 
     public func fetchMergedPRs(org: String, limit: Int = 10) async throws -> [MergedPullRequest] {
-        let body = try JSONSerialization.data(withJSONObject: ["query": Self.mergedPRsQuery(org: org)])
-        return try parseMergedPRs(data: try await graphQL(bodyData: body), limit: limit)
+        try parseMergedPRs(data: try await graphQL(query: Self.mergedPRsQuery(org: org)), limit: limit)
     }
 
     /// An empty org searches all of your merged PRs, for when there is no Team.
@@ -168,21 +152,15 @@ public final class GitHubClient: @unchecked Sendable {
         """
     }
 
-    func parseMergedPRs(data: Data, limit: Int) throws -> [MergedPullRequest] {
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw GitHubError.invalidResponse
-        }
-        if let errors = json["errors"] as? [[String: Any]] {
-            throw GitHubError.graphQLErrors(errors.compactMap { $0["message"] as? String })
-        }
-        guard let nodes = ((json["data"] as? [String: Any])?["merged"] as? [String: Any])?["nodes"] as? [[String: Any]] else {
+    func parseMergedPRs(data: [String: Any], limit: Int) throws -> [MergedPullRequest] {
+        guard let nodes = (data["merged"] as? [String: Any])?["nodes"] as? [[String: Any]] else {
             throw GitHubError.invalidResponse
         }
         let prs = nodes.compactMap { node -> MergedPullRequest? in
             guard let number = node["number"] as? Int,
                   let title = node["title"] as? String,
                   let url = (node["url"] as? String).flatMap(URL.init(string:)),
-                  let mergedAt = (node["mergedAt"] as? String).flatMap({ ISO8601DateFormatter().date(from: $0) }),
+                  let mergedAt = (node["mergedAt"] as? String).flatMap(parseISO8601),
                   let repoName = (node["repository"] as? [String: Any])?["name"] as? String else {
                 return nil
             }
@@ -193,58 +171,19 @@ public final class GitHubClient: @unchecked Sendable {
 
     // MARK: - Response Parsing
 
-    private func parseSearchResults(data: Data) throws -> [String: Any] {
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw GitHubError.invalidResponse
-        }
-
-        if let errors = json["errors"] as? [[String: Any]] {
-            let messages = errors.compactMap { $0["message"] as? String }
-            throw GitHubError.graphQLErrors(messages)
-        }
-
-        guard let dataDict = json["data"] as? [String: Any] else {
-            throw GitHubError.invalidResponse
-        }
-        return dataDict
-    }
-
     private func parsePRs(searchResults dataDict: [String: Any], aliases: [SearchAlias]) -> [PullRequest] {
-        let bodyMentionAliases = Set(aliases.filter(\.isBodyMention).map(\.name))
         var prsById: [String: PullRequest] = [:]
 
         for alias in aliases {
             guard let searchResult = dataDict[alias.name] as? [String: Any],
                   let nodes = searchResult["nodes"] as? [[String: Any]] else { continue }
 
-            let isBodyMention = bodyMentionAliases.contains(alias.name)
-
             for node in nodes {
-                guard let pr = parsePRNode(node, bodyMentionsTeam: isBodyMention) else { continue }
-                if let existing = prsById[pr.id] {
-                    if isBodyMention && !existing.bodyMentionsTeam {
-                        prsById[pr.id] = PullRequest(
-                            id: existing.id,
-                            number: existing.number,
-                            title: existing.title,
-                            author: existing.author,
-                            repoName: existing.repoName,
-                            url: existing.url,
-                            createdAt: existing.createdAt,
-                            reviewRequestedLogins: existing.reviewRequestedLogins,
-                            reviewRequestedTeams: existing.reviewRequestedTeams,
-                            bodyMentionsTeam: true,
-                            latestReviews: existing.latestReviews,
-                            commentCountsByAuthor: existing.commentCountsByAuthor,
-                            isDraft: existing.isDraft,
-                            ciStatus: existing.ciStatus,
-                            lastCommitDate: existing.lastCommitDate,
-                            reviewDecision: existing.reviewDecision,
-                            isMergeable: existing.isMergeable
-                        )
-                    }
-                } else {
+                guard let pr = parsePRNode(node, bodyMentionsTeam: alias.isBodyMention) else { continue }
+                if prsById[pr.id] == nil {
                     prsById[pr.id] = pr
+                } else if alias.isBodyMention {
+                    prsById[pr.id]?.bodyMentionsTeam = true
                 }
             }
         }
@@ -268,7 +207,7 @@ public final class GitHubClient: @unchecked Sendable {
 
         if repoDict["isArchived"] as? Bool == true { return nil }
 
-        let createdAt = ISO8601DateFormatter().date(from: createdAtString) ?? Date()
+        let createdAt = parseISO8601(createdAtString) ?? Date()
 
         var reviewRequestedLogins: [String] = []
         var reviewRequestedTeams: [String] = []
@@ -297,7 +236,7 @@ public final class GitHubClient: @unchecked Sendable {
                 if let reviewAuthor = (reviewNode["author"] as? [String: Any])?["login"] as? String,
                    let stateString = reviewNode["state"] as? String,
                    let verdict = ReviewVerdict(rawValue: stateString) {
-                    let submittedAt = (reviewNode["submittedAt"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
+                    let submittedAt = (reviewNode["submittedAt"] as? String).flatMap(parseISO8601)
                     reviews.append(Review(author: reviewAuthor, verdict: verdict, submittedAt: submittedAt))
                 }
             }
@@ -324,7 +263,7 @@ public final class GitHubClient: @unchecked Sendable {
                 ciStatus = CIStatus(rawValue: state) ?? .unknown
             }
             if let dateString = commit["committedDate"] as? String {
-                lastCommitDate = ISO8601DateFormatter().date(from: dateString)
+                lastCommitDate = parseISO8601(dateString)
             }
         }
 
@@ -356,21 +295,33 @@ public final class GitHubClient: @unchecked Sendable {
 
     // MARK: - HTTP
 
-    private func graphQL(body: String) async throws -> Data {
-        try await graphQL(bodyData: Data(body.utf8))
+    private func graphQL(query: String) async throws -> [String: Any] {
+        try Self.parseResponse(try await send(query: query))
     }
 
-    private func graphQL(bodyData: Data) async throws -> Data {
+    private func send(query: String) async throws -> Data {
         var request = URLRequest(url: URL(string: "https://api.github.com/graphql")!)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = bodyData
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query])
         let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            let body = String(data: data, encoding: .utf8) ?? ""
-            throw GitHubError.httpError(http.statusCode, body)
+            throw GitHubError.httpError(http.statusCode, String(decoding: data, as: UTF8.self))
         }
         return data
+    }
+
+    private static func parseResponse(_ data: Data) throws -> [String: Any] {
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw GitHubError.invalidResponse
+        }
+        if let errors = json["errors"] as? [[String: Any]] {
+            throw GitHubError.graphQLErrors(errors.compactMap { $0["message"] as? String })
+        }
+        guard let dataDict = json["data"] as? [String: Any] else {
+            throw GitHubError.invalidResponse
+        }
+        return dataDict
     }
 }

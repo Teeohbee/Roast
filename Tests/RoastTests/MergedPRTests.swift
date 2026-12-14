@@ -2,8 +2,8 @@ import Foundation
 @testable import RoastKit
 
 enum MergedPRTests {
-    static func response(_ nodes: [[String: Any]]) -> Data {
-        try! JSONSerialization.data(withJSONObject: ["data": ["merged": ["nodes": nodes]]])
+    static func response(_ nodes: [[String: Any]]) -> [String: Any] {
+        ["merged": ["nodes": nodes]]
     }
 
     static func node(number: Int, mergedAt: String?) -> [String: Any] {

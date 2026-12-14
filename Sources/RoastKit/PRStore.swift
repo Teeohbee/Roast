@@ -87,34 +87,26 @@ public final class PRStore {
 
         let previousMyPRsByID = Dictionary(uniqueKeysWithValues: previousCategorised.myPRs.map { ($0.id, $0) })
         for pr in categorised.myPRs {
-            if let previous = previousMyPRsByID[pr.id] {
+            let previous = previousMyPRsByID[pr.id]
+            if let previous {
                 let added = pr.commentCount(excluding: currentUser) - previous.commentCount(excluding: currentUser)
                 if added > 0, let commenter = topNewCommenter(pr, since: previous) {
                     events.append(.newComments(pr: pr, count: added, by: commenter))
                 }
             }
 
-            let previousVerdict = previousMyPRsByID[pr.id]?.overallVerdict ?? .pending
             let currentVerdict = pr.overallVerdict
-            guard currentVerdict != previousVerdict else { continue }
+            guard currentVerdict != previous?.overallVerdict ?? .pending else { continue }
+
+            let previousVerdicts = previous?.latestVerdictByUser ?? [:]
+            guard let reviewer = pr.latestVerdictByUser.first(where: { user, verdict in
+                verdict == currentVerdict && previousVerdicts[user] != currentVerdict
+            })?.key else { continue }
 
             switch currentVerdict {
-            case .approved:
-                let previousVerdicts = previousMyPRsByID[pr.id]?.latestVerdictByUser ?? [:]
-                if let reviewer = pr.latestVerdictByUser.first(where: { user, verdict in
-                    verdict == .approved && previousVerdicts[user] != .approved
-                })?.key {
-                    events.append(.approved(pr: pr, reviewer: reviewer))
-                }
-            case .changesRequested:
-                let previousVerdicts = previousMyPRsByID[pr.id]?.latestVerdictByUser ?? [:]
-                if let reviewer = pr.latestVerdictByUser.first(where: { user, verdict in
-                    verdict == .changesRequested && previousVerdicts[user] != .changesRequested
-                })?.key {
-                    events.append(.changesRequested(pr: pr, reviewer: reviewer))
-                }
-            default:
-                break
+            case .approved: events.append(.approved(pr: pr, reviewer: reviewer))
+            case .changesRequested: events.append(.changesRequested(pr: pr, reviewer: reviewer))
+            default: break
             }
         }
 

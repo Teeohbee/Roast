@@ -8,11 +8,14 @@ enum PRStoreTests {
         return prefs
     }
 
+    static func makeStore() -> PRStore {
+        PRStore(preferences: freshPreferences(), currentUser: "bob")
+    }
+
     static func run() {
         suite("PRStore needsMyReview") {
             test("PR with review requested for current user -> needsMyReview") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(
                     author: "alice",
                     reviewRequestedLogins: ["bob"]
@@ -23,8 +26,7 @@ enum PRStoreTests {
             }
 
             test("PR with review requested for team -> needsMyReview") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(
                     author: "alice",
                     reviewRequestedTeams: ["myteam"]
@@ -34,8 +36,7 @@ enum PRStoreTests {
             }
 
             test("PR with team mentioned in body -> needsMyReview") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(
                     author: "alice",
                     bodyMentionsTeam: true
@@ -45,8 +46,7 @@ enum PRStoreTests {
             }
 
             test("PR excluded after approval") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(
                     author: "alice",
                     reviewRequestedLogins: ["bob"],
@@ -57,8 +57,7 @@ enum PRStoreTests {
             }
 
             test("PR with only a comment review still shows in needsMyReview") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(
                     author: "alice",
                     reviewRequestedLogins: ["bob"],
@@ -69,8 +68,7 @@ enum PRStoreTests {
             }
 
             test("Draft PR excluded from needsMyReview") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(
                     author: "alice",
                     reviewRequestedLogins: ["bob"],
@@ -81,8 +79,7 @@ enum PRStoreTests {
             }
 
             test("Own PR goes to myPRs not needsMyReview") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(
                     author: "bob",
                     reviewRequestedLogins: ["bob"],
@@ -96,16 +93,14 @@ enum PRStoreTests {
 
         suite("PRStore needsMyReview - Teammate authored") {
             test("PR authored by Teammate goes to needsMyReview") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(author: "alice")
                 let result = store.categorise([pr], teammates: ["alice", "bob", "carol"])
                 try expect(result.needsMyReview.count, 1)
             }
 
             test("PR authored by Teammate excluded if approved") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(
                     author: "alice",
                     latestReviews: [Review(author: "bob", verdict: .approved)]
@@ -115,8 +110,7 @@ enum PRStoreTests {
             }
 
             test("PR authored by non-Teammate without review request excluded") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(author: "stranger")
                 let result = store.categorise([pr], teammates: ["alice", "bob"])
                 try expect(result.needsMyReview.count, 0)
@@ -125,8 +119,7 @@ enum PRStoreTests {
 
         suite("PRStore stale reviews") {
             test("stale review puts PR back in needsMyReview") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let reviewDate = Date(timeIntervalSince1970: 1_700_000_000)
                 let commitDate = Date(timeIntervalSince1970: 1_700_001_000)
                 let pr = ModelsTests.makePR(
@@ -140,8 +133,7 @@ enum PRStoreTests {
             }
 
             test("non-stale review keeps PR excluded") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let commitDate = Date(timeIntervalSince1970: 1_700_000_000)
                 let reviewDate = Date(timeIntervalSince1970: 1_700_001_000)
                 let pr = ModelsTests.makePR(
@@ -155,8 +147,7 @@ enum PRStoreTests {
             }
 
             test("replying after approving keeps PR excluded") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(
                     author: "alice",
                     reviewRequestedLogins: ["bob"],
@@ -171,8 +162,7 @@ enum PRStoreTests {
             }
 
             test("replying after new commits doesn't hide a Stale Review") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(
                     author: "alice",
                     reviewRequestedLogins: ["bob"],
@@ -189,8 +179,7 @@ enum PRStoreTests {
 
         suite("PRStore newCommentCount") {
             test("new comments detected after baseline seeded") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 2)
                 _ = store.categorise([pr])
                 let prUpdated = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 5)
@@ -199,16 +188,14 @@ enum PRStoreTests {
             }
 
             test("no new comments when count unchanged") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 5)
                 _ = store.categorise([pr])
                 try expect(store.newCommentCount(for: pr), 0)
             }
 
             test("first-seen PR has zero new comments") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(author: "bob", commentCount: 10)
                 _ = store.categorise([pr])
                 try expect(store.newCommentCount(for: pr), 0)
@@ -217,8 +204,7 @@ enum PRStoreTests {
 
         suite("PRStore edge cases") {
             test("Empty input -> empty categories") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let result = store.categorise([])
                 try expect(result == .empty, "expected empty categories")
             }
@@ -226,8 +212,7 @@ enum PRStoreTests {
 
         suite("PRStore attentionCount") {
             test("attentionCount includes needsMyReview count") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr1 = ModelsTests.makePR(id: "PR_1", author: "alice", reviewRequestedLogins: ["bob"])
                 let pr2 = ModelsTests.makePR(id: "PR_2", author: "alice", reviewRequestedLogins: ["bob"])
                 _ = store.categorise([pr1, pr2])
@@ -235,8 +220,7 @@ enum PRStoreTests {
             }
 
             test("attentionCount includes myPRs with new comments") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 2)
                 _ = store.categorise([pr])
                 let prUpdated = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 5)
@@ -247,8 +231,7 @@ enum PRStoreTests {
 
         suite("PRStore previousCategorised") {
             test("previousCategorised is updated before setting new categorised") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(author: "bob")
                 let first = store.categorise([pr])
                 try expect(store.previousCategorised == .empty, "previousCategorised should be empty before first call")
@@ -267,8 +250,7 @@ enum PRStoreTests {
             }
 
             test("markSeen clears new comment count") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 2)
                 _ = store.categorise([pr])
                 let prUpdated = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 5)
@@ -279,8 +261,7 @@ enum PRStoreTests {
             }
 
             test("my own comments are not new comments") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(id: "PR_1", author: "bob", commentCountsByAuthor: ["carol": 2])
                 _ = store.categorise([pr])
                 let prUpdated = ModelsTests.makePR(id: "PR_1", author: "bob", commentCountsByAuthor: ["carol": 3, "bob": 4])
@@ -293,16 +274,14 @@ enum PRStoreTests {
     static func runDiffTests() {
         suite("PRStore detectChanges - review requests") {
             test("no events on first poll") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(author: "alice", reviewRequestedLogins: ["bob"])
                 _ = store.categorise([pr])
                 try expect(store.detectChanges().isEmpty, "expected first poll to set a silent baseline")
             }
 
             test("new review request detected") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(author: "alice", reviewRequestedLogins: ["bob"])
                 _ = store.categorise([])
                 _ = store.categorise([pr])
@@ -312,8 +291,7 @@ enum PRStoreTests {
             }
 
             test("Teammate PR with no request has teammatesPR reason") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(author: "alice")
                 _ = store.categorise([], teammates: ["alice"])
                 _ = store.categorise([pr], teammates: ["alice"])
@@ -321,8 +299,7 @@ enum PRStoreTests {
             }
 
             test("new commits after my review has staleReview reason, even when requested") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let reviewedAt = Date(timeIntervalSince1970: 1_000)
                 let reviewed = [Review(author: "bob", verdict: .approved, submittedAt: reviewedAt)]
                 let before = ModelsTests.makePR(author: "alice", reviewRequestedLogins: ["bob"], latestReviews: reviewed, lastCommitDate: reviewedAt.addingTimeInterval(-60))
@@ -333,8 +310,7 @@ enum PRStoreTests {
             }
 
             test("Review Request beats Teammate's PR") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(author: "alice", reviewRequestedTeams: ["myteam"])
                 _ = store.categorise([], teammates: ["alice"])
                 _ = store.categorise([pr], teammates: ["alice"])
@@ -342,8 +318,7 @@ enum PRStoreTests {
             }
 
             test("no event when review request already existed") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(author: "alice", reviewRequestedLogins: ["bob"])
                 _ = store.categorise([pr])
                 _ = store.categorise([pr])
@@ -358,8 +333,7 @@ enum PRStoreTests {
 
         suite("PRStore detectChanges - verdicts on my PRs") {
             test("new approval detected on my PR") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let prBefore = ModelsTests.makePR(id: "PR_1", author: "bob", latestReviews: [])
                 let prAfter = ModelsTests.makePR(
                     id: "PR_1",
@@ -374,8 +348,7 @@ enum PRStoreTests {
             }
 
             test("changes requested detected on my PR") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let prBefore = ModelsTests.makePR(id: "PR_1", author: "bob", latestReviews: [])
                 let prAfter = ModelsTests.makePR(
                     id: "PR_1",
@@ -392,7 +365,7 @@ enum PRStoreTests {
 
         suite("PRStore detectChanges - new comments on my PRs") {
             test("more comments since last poll emits the difference") {
-                let store = PRStore(preferences: freshPreferences(), currentUser: "bob")
+                let store = makeStore()
                 let before = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 2)
                 let after = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 5)
                 _ = store.categorise([before])
@@ -401,7 +374,7 @@ enum PRStoreTests {
             }
 
             test("comments are attributed to whoever added the most") {
-                let store = PRStore(preferences: freshPreferences(), currentUser: "bob")
+                let store = makeStore()
                 let before = ModelsTests.makePR(id: "PR_1", author: "bob", commentCountsByAuthor: ["carol": 5, "dave": 1])
                 let after = ModelsTests.makePR(id: "PR_1", author: "bob", commentCountsByAuthor: ["carol": 6, "dave": 4, "bob": 9])
                 _ = store.categorise([before])
@@ -410,7 +383,7 @@ enum PRStoreTests {
             }
 
             test("unseen but unchanged comments do not re-notify") {
-                let store = PRStore(preferences: freshPreferences(), currentUser: "bob")
+                let store = makeStore()
                 let before = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 2)
                 let after = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 5)
                 _ = store.categorise([before])
@@ -420,7 +393,7 @@ enum PRStoreTests {
             }
 
             test("PR appearing for the first time does not emit") {
-                let store = PRStore(preferences: freshPreferences(), currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(id: "PR_1", author: "bob", commentCount: 5)
                 _ = store.categorise([])
                 _ = store.categorise([pr])
@@ -428,7 +401,7 @@ enum PRStoreTests {
             }
 
             test("my own new comments do not emit") {
-                let store = PRStore(preferences: freshPreferences(), currentUser: "bob")
+                let store = makeStore()
                 let before = ModelsTests.makePR(id: "PR_1", author: "bob", commentCountsByAuthor: ["carol": 1])
                 let after = ModelsTests.makePR(id: "PR_1", author: "bob", commentCountsByAuthor: ["carol": 1, "bob": 3])
                 _ = store.categorise([before])
@@ -439,8 +412,7 @@ enum PRStoreTests {
 
         suite("PRStore detectChanges - no false positives") {
             test("no events when nothing changed") {
-                let prefs = freshPreferences()
-                let store = PRStore(preferences: prefs, currentUser: "bob")
+                let store = makeStore()
                 let pr = ModelsTests.makePR(id: "PR_1", author: "alice", reviewRequestedLogins: ["bob"], commentCount: 3)
                 _ = store.categorise([pr])
                 _ = store.categorise([pr])

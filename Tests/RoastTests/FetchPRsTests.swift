@@ -6,6 +6,11 @@ final class StubGraphQL: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var queries: [String] = []
     private static let lock = NSLock()
 
+    static func reset(nodesByAlias: [String: [[String: Any]]] = [:]) {
+        queries = []
+        self.nodesByAlias = nodesByAlias
+    }
+
     static func session() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubGraphQL.self]
@@ -76,20 +81,18 @@ enum FetchPRsTests {
     static func run() {
         suite("GitHubClient fetchPRs") {
             test("sends each search in its own request") {
-                StubGraphQL.queries = []
-                StubGraphQL.nodesByAlias = [:]
+                StubGraphQL.reset()
                 _ = try fetchPRs(teammates: ["alice", "carol"])
                 try expect(StubGraphQL.queries.count, 4)
                 try expect(StubGraphQL.queries.allSatisfy { StubGraphQL.aliases(in: $0).count == 1 }, "a request had more than one search")
             }
 
             test("merges PRs found by several searches") {
-                StubGraphQL.queries = []
-                StubGraphQL.nodesByAlias = [
+                StubGraphQL.reset(nodesByAlias: [
                     "author0": [prNode(id: "PR_A", author: "alice")],
                     "author1": [prNode(id: "PR_C", author: "carol")],
                     "bodyMention": [prNode(id: "PR_A", author: "alice")],
-                ]
+                ])
                 let prs = try fetchPRs(teammates: ["alice", "carol"]).sorted { $0.id < $1.id }
                 try expect(prs.map(\.id), ["PR_A", "PR_C"])
                 try expect(prs[0].bodyMentionsTeam, true)
@@ -99,8 +102,7 @@ enum FetchPRsTests {
 
         suite("GitHubClient fetchPersonalPRs") {
             test("searches your own PRs and your review requests, in any org or personal repo") {
-                StubGraphQL.queries = []
-                StubGraphQL.nodesByAlias = [:]
+                StubGraphQL.reset()
                 _ = try fetchPersonalPRs()
                 try expect(StubGraphQL.queries.count, 2)
                 let all = StubGraphQL.queries.joined(separator: "\n")
@@ -110,18 +112,16 @@ enum FetchPRsTests {
             }
 
             test("doesn't ask for team names, which need the read:org scope") {
-                StubGraphQL.queries = []
-                StubGraphQL.nodesByAlias = [:]
+                StubGraphQL.reset()
                 _ = try fetchPersonalPRs()
                 try expect(StubGraphQL.queries.contains { $0.contains("on Team") }, false)
             }
 
             test("merges a PR found by both searches") {
-                StubGraphQL.queries = []
-                StubGraphQL.nodesByAlias = [
+                StubGraphQL.reset(nodesByAlias: [
                     "mine": [prNode(id: "PR_M", author: "me")],
                     "reviewRequested": [prNode(id: "PR_R", author: "alice"), prNode(id: "PR_M", author: "me")],
-                ]
+                ])
                 let prs = try fetchPersonalPRs().sorted { $0.id < $1.id }
                 try expect(prs.map(\.id), ["PR_M", "PR_R"])
             }

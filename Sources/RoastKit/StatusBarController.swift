@@ -3,11 +3,11 @@ import AppKit
 @MainActor
 public final class StatusBarController: NSObject {
     private let statusItem: NSStatusItem
-    private var categorised: CategorisedPRs = .empty
     private var merged: [MergedPullRequest] = []
-    private var attentionCount: Int = 0
     private var errorState: Bool = false
     private var prStore: PRStore?
+
+    private var categorised: CategorisedPRs { prStore?.categorised ?? .empty }
 
     private var statusText: String = "Not configured"
 
@@ -23,10 +23,8 @@ public final class StatusBarController: NSObject {
         rebuildMenu()
     }
 
-    public func update(categorised: CategorisedPRs, merged: [MergedPullRequest]?, attentionCount: Int, prStore: PRStore) {
-        self.categorised = categorised
+    public func update(prStore: PRStore, merged: [MergedPullRequest]?) {
         if let merged { self.merged = merged }
-        self.attentionCount = attentionCount
         self.prStore = prStore
         self.errorState = false
         let formatter = DateFormatter()
@@ -36,13 +34,12 @@ public final class StatusBarController: NSObject {
         rebuildMenu()
     }
 
-    public func refresh(attentionCount: Int) {
-        self.attentionCount = attentionCount
+    public func refresh() {
         updateIcon()
         rebuildMenu()
     }
 
-    public func showError(_ message: String = "Check token and team in Settings") {
+    public func showError(_ message: String) {
         self.errorState = true
         self.statusText = message
         updateIcon()
@@ -52,13 +49,11 @@ public final class StatusBarController: NSObject {
     // MARK: - Icon
 
     private func updateIcon() {
-        let symbolName: String
-        if errorState {
-            symbolName = "flame"
-        } else if attentionCount > 0 {
-            symbolName = "flame.fill"
-        } else {
-            symbolName = "flame"
+        let attentionCount = prStore?.attentionCount ?? 0
+        let (symbolName, title, label) = switch (errorState, attentionCount) {
+        case (true, _): ("flame", " !", "Roast - error")
+        case (false, 0): ("flame", "", "Roast - no items")
+        default: ("flame.fill", " \(attentionCount)", "Roast - \(attentionCount) items need attention")
         }
 
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium, scale: .medium)
@@ -66,23 +61,7 @@ public final class StatusBarController: NSObject {
             .withSymbolConfiguration(config)
         image?.isTemplate = true
         statusItem.button?.image = image
-
-        if errorState {
-            statusItem.button?.title = " !"
-        } else if attentionCount > 0 {
-            statusItem.button?.title = " \(attentionCount)"
-        } else {
-            statusItem.button?.title = ""
-        }
-
-        let label: String
-        if errorState {
-            label = "Roast - error"
-        } else if attentionCount > 0 {
-            label = "Roast - \(attentionCount) items need attention"
-        } else {
-            label = "Roast - no items"
-        }
+        statusItem.button?.title = title
         statusItem.button?.setAccessibilityLabel(label)
         statusItem.button?.toolTip = label
     }
@@ -144,23 +123,25 @@ public final class StatusBarController: NSObject {
         header.isEnabled = false
         menu.addItem(header)
 
-        let sorted = prs.sorted { $0.createdAt > $1.createdAt }
-        for pr in sorted {
-            let item = NSMenuItem()
-            let row = prAttributedTitle(pr: pr, subtitle: subtitle(pr))
-            item.attributedTitle = row
-            item.action = #selector(prClicked(_:))
-            item.target = self
-            item.representedObject = pr
-            item.keyEquivalentModifierMask = []
-            menu.addItem(item)
-            if let ticket = pr.jiraTicket {
-                addAlternate(to: menu, row: row, action: "Open \(ticket) in Jira", modifier: .command, selector: #selector(jiraClicked(_:)), object: pr.jiraURL)
-            }
-            addAlternate(to: menu, row: row, action: "Copy link", modifier: .option, selector: #selector(copyLinkClicked(_:)), object: pr.url)
+        for pr in prs.sorted(by: { $0.createdAt > $1.createdAt }) {
+            addRow(to: menu, row: prAttributedTitle(pr: pr, subtitle: subtitle(pr)), title: pr.title, url: pr.url, action: #selector(prClicked(_:)), object: pr)
         }
 
         menu.addItem(.separator())
+    }
+
+    private func addRow(to menu: NSMenu, row: NSAttributedString, title: String, url: URL, action: Selector, object: Any) {
+        let item = NSMenuItem()
+        item.attributedTitle = row
+        item.action = action
+        item.target = self
+        item.representedObject = object
+        item.keyEquivalentModifierMask = []
+        menu.addItem(item)
+        if let ticket = jiraTicket(in: title) {
+            addAlternate(to: menu, row: row, action: "Open \(ticket) in Jira", modifier: .command, selector: #selector(jiraClicked(_:)), object: jiraURL(in: title))
+        }
+        addAlternate(to: menu, row: row, action: "Copy link", modifier: .option, selector: #selector(copyLinkClicked(_:)), object: url)
     }
 
     private func addAlternate(to menu: NSMenu, row: NSAttributedString, action: String, modifier: NSEvent.ModifierFlags, selector: Selector, object: Any?) {
@@ -179,7 +160,6 @@ public final class StatusBarController: NSObject {
     private func mergedMenu() -> NSMenu {
         let menu = NSMenu()
         for pr in merged {
-            let item = NSMenuItem()
             let title = NSMutableAttributedString(string: pr.title, attributes: [
                 .font: Self.titleFont,
                 .foregroundColor: NSColor.labelColor,
@@ -190,16 +170,7 @@ public final class StatusBarController: NSObject {
             title.append(sub("#\(pr.number)"))
             title.append(sep())
             title.append(sub("merged \(pr.relativeAge) ago"))
-            item.attributedTitle = title
-            item.action = #selector(mergedClicked(_:))
-            item.target = self
-            item.representedObject = pr
-            item.keyEquivalentModifierMask = []
-            menu.addItem(item)
-            if let ticket = jiraTicket(in: pr.title) {
-                addAlternate(to: menu, row: title, action: "Open \(ticket) in Jira", modifier: .command, selector: #selector(jiraClicked(_:)), object: pr.jiraURL)
-            }
-            addAlternate(to: menu, row: title, action: "Copy link", modifier: .option, selector: #selector(copyLinkClicked(_:)), object: pr.url)
+            addRow(to: menu, row: title, title: pr.title, url: pr.url, action: #selector(mergedClicked(_:)), object: pr)
         }
         return menu
     }
@@ -263,11 +234,11 @@ public final class StatusBarController: NSObject {
         guard count > 0 else { return nil }
         let result = NSMutableAttributedString()
         result.append(sep())
-        result.append(coloured("\(count) new comment\(count == 1 ? "" : "s")", .systemBlue))
+        result.append(coloured(plural(count, "new comment"), .systemBlue))
         return result
     }
 
-    private func reviewSubtitle(_ pr: PullRequest) -> NSAttributedString {
+    private func subtitlePrefix(_ pr: PullRequest) -> NSMutableAttributedString {
         let result = NSMutableAttributedString()
         if pr.isDraft { result.append(coloured("Draft", .systemOrange)); result.append(sep()) }
         result.append(sub(pr.repoName))
@@ -276,6 +247,11 @@ public final class StatusBarController: NSObject {
         result.append(sep())
         result.append(sub("#\(pr.number)"))
         result.append(sep())
+        return result
+    }
+
+    private func reviewSubtitle(_ pr: PullRequest) -> NSAttributedString {
+        let result = subtitlePrefix(pr)
         result.append(sub(pr.author))
         result.append(sep())
         result.append(sub(pr.relativeAge))
@@ -288,14 +264,7 @@ public final class StatusBarController: NSObject {
     }
 
     private func myPRSubtitle(_ pr: PullRequest) -> NSAttributedString {
-        let result = NSMutableAttributedString()
-        if pr.isDraft { result.append(coloured("Draft", .systemOrange)); result.append(sep()) }
-        result.append(sub(pr.repoName))
-        result.append(sub(" "))
-        result.append(ciDotString(pr.ciStatus))
-        result.append(sep())
-        result.append(sub("#\(pr.number)"))
-        result.append(sep())
+        let result = subtitlePrefix(pr)
         switch pr.mergeReadiness {
         case .readyToMerge: result.append(coloured("\u{2713} Ready to merge", .systemGreen))
         case .approved: result.append(coloured("\u{2713} Approved", .systemGreen))

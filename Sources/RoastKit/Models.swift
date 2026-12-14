@@ -189,6 +189,10 @@ func jiraURL(in title: String) -> URL? {
     return URL(string: "https://simplybusiness.atlassian.net/browse/\(ticket)")
 }
 
+func plural(_ count: Int, _ noun: String) -> String {
+    "\(count) \(noun)\(count == 1 ? "" : "s")"
+}
+
 func parseISO8601(_ string: String) -> Date? {
     try? Date(string, strategy: .iso8601)
 }

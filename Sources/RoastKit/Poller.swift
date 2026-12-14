@@ -74,10 +74,10 @@ public final class Poller {
                     ? try await client.fetchPRs(org: org, team: teamName, teammates: cachedTeammates)
                     : try await client.fetchPersonalPRs()
                 let store = prStore!
-                let categorised = store.categorise(prs, teammates: cachedTeammates)
+                store.categorise(prs, teammates: cachedTeammates)
                 let events = store.detectChanges()
 
-                statusBar.update(categorised: categorised, merged: try? await merged, attentionCount: store.attentionCount, prStore: store)
+                statusBar.update(prStore: store, merged: try? await merged)
                 notifications.deliver(events)
             } catch {
                 let failure = PollFailure(error)
@@ -118,7 +118,7 @@ public final class Poller {
     public func markSeen(_ pr: PullRequest) {
         guard let store = prStore else { return }
         store.markSeen(pr)
-        statusBar.refresh(attentionCount: store.attentionCount)
+        statusBar.refresh()
     }
 
     public func markSeen(prID: String) {

@@ -134,10 +134,10 @@ public final class NotificationManager: NSObject, UNUserNotificationCenterDelega
             pr = commented
             actor = commenter
             title = "New comments"
-            body = "\(count) new comment\(count == 1 ? "" : "s") on \"\(pr.title)\""
+            body = "\(plural(count, "new comment")) on \"\(pr.title)\""
         }
 
-        let suffix = extraComments > 0 ? " (+\(extraComments) comment\(extraComments == 1 ? "" : "s"))" : ""
+        let suffix = extraComments > 0 ? " (+\(plural(extraComments, "comment")))" : ""
         return PRNotification(
             prID: pr.id, url: pr.url, title: title, subtitle: pr.repoName, body: body + suffix,
             threadID: pr.repoName, actor: actor
